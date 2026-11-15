@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-08",
+  "updatedAt": "2026-11-15",
   "campaigns": [
     {
       "id": "merpay-3kai-discount-2610",
@@ -25,6 +25,16 @@
       "end": "2026-11-30",
       "url": "https://www.au.com/information/topic/pontapass/2026-002/",
       "conditions": "Pontaパス(有料)会員・11月分エントリー必須・Ponta ID連携済み。最大7%は対象店で月15回以上(1回200円以上)利用時。還元上限は月500pt+ステップアップ700pt"
+    },
+    {
+      "id": "paypay-matsuri-scratch-2611",
+      "cardId": "paypay-card",
+      "title": "超PayPay祭 スクラッチくじ(抽選・最大全額ポイント還元)",
+      "stores": [],
+      "start": "2026-11-20",
+      "end": "2026-12-27",
+      "url": "https://about.paypay.ne.jp/pr/20261112/01/",
+      "conditions": "対象店舗で税込200円以上の決済・本人確認(eKYC)済みが対象。当選確率はPayPay残高4回に1回、PayPayクレジット/PayPayカードは2回に1回(スマホのタッチ決済は必ず当選)。PayPayクレジットは事前設定が必要・PayPayデビット対象外・くじは取得後30日で失効"
     }
   ]
 }
