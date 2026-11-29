@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-15",
+  "updatedAt": "2026-11-29",
   "campaigns": [
     {
       "id": "merpay-3kai-discount-2610",
@@ -35,6 +35,18 @@
       "end": "2026-12-27",
       "url": "https://about.paypay.ne.jp/pr/20261112/01/",
       "conditions": "対象店舗で税込200円以上の決済・本人確認(eKYC)済みが対象。当選確率はPayPay残高4回に1回、PayPayクレジット/PayPayカードは2回に1回(スマホのタッチ決済は必ず当選)。PayPayクレジットは事前設定が必要・PayPayデビット対象外・くじは取得後30日で失効"
+    },
+    {
+      "id": "paypay-seven-coupon-2611",
+      "cardId": "paypay-card",
+      "title": "セブン-イレブンで毎月PayPayクーポン 最大3%還元",
+      "stores": [
+        "セブンイレブン"
+      ],
+      "start": "2026-11-01",
+      "end": "2027-03-31",
+      "url": "https://paypay.ne.jp/event/seven-eleven-20261101/",
+      "conditions": "支払い前にクーポン獲得が必要・1回のみ利用・付与上限100pt・たばこ除く・PayPayアプリまたはセブン-イレブンアプリ連携のPayPayで支払い"
     }
   ]
 }
