@@ -39,6 +39,33 @@ function escapeHtml(str) {
   })[ch]);
 }
 
+// 絵文字はOS・機種ごとに見た目が変わって画面のトーンが揃わないため、線画のアイコンを使う。
+const ICON_PATHS = {
+  ticket: '<path d="M3 9V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5V9a3 3 0 0 0 0 6v2.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V15a3 3 0 0 0 0-6Z"/><path d="M15 8v8" stroke-dasharray="0.1 3.2"/>',
+  spark: '<path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9L11 3.5Z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z"/>',
+  sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/>',
+  alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  external: '<path d="M7 17 17 7M9 7h8v8"/>',
+};
+
+function icon(name, cls = 'ico') {
+  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
+}
+
+// カードの券面を小さく描いたもの。色はカードデータ(自前のJSON)由来。
+function cardGlyph(card, size = '') {
+  return `<span class="card-glyph${size ? ` ${size}` : ''}" style="--c:${escapeHtml(card.color)}" aria-hidden="true"></span>`;
+}
+
+// 「2027-03-31」→「3/31」
+function shortDate(isoDate) {
+  const [, m, d] = isoDate.split('-');
+  return `${Number(m)}/${Number(d)}`;
+}
+
 // 全角/半角(英数字・カタカナ)や大文字/小文字の違いを吸収して比較できるようにする。
 function normalizeText(s) {
   if (!s) return '';
@@ -334,23 +361,25 @@ function renderCouponSyncStatus() {
     el.innerHTML = '';
     return;
   }
+  const banner = (warn, title, text) => `
+    <div class="sync-banner${warn ? ' is-warn' : ''}" role="status">
+      ${icon(warn ? 'alert' : 'sync')}
+      <p><strong>${title}</strong>${text}</p>
+    </div>`;
   if (sync.status === 'no-key') {
-    el.innerHTML = '<p class="sync-status sync-status-warn">ベネフィット・ワンの自動同期データがあります。PCに表示される同期用QRコードをこのスマホで読み取ると反映されます。</p>';
+    el.innerHTML = banner(true, '同期の準備ができています', 'PCに表示される同期用QRコードを、このスマホで読み取ってください。');
     return;
   }
   if (sync.status === 'bad-key') {
-    el.innerHTML = '<p class="sync-status sync-status-warn">自動同期データを読めませんでした。PCで同期用QRコードを表示して、もう一度読み取ってください。</p>';
+    el.innerHTML = banner(true, '同期データを読めませんでした', 'PCで同期用QRコードを表示して、もう一度読み取ってください。');
     return;
   }
   const syncedDate = new Date(sync.syncedAt);
   const days = Math.floor((Date.now() - syncedDate.getTime()) / 86400000);
   const label = `${syncedDate.getMonth() + 1}/${syncedDate.getDate()}`;
-  const stale = days >= COUPON_SYNC_STALE_DAYS;
-  el.innerHTML = `
-    <p class="sync-status${stale ? ' sync-status-warn' : ''}">
-      🔄 ベネフィット・ワン自動同期: ${label}更新(${sync.count}件)
-      ${stale ? `<br>${days}日間更新されていません。PCでベネフィット・ワンにログインした状態でClaudeアプリを開くと更新されます。` : ''}
-    </p>`;
+  el.innerHTML = days >= COUPON_SYNC_STALE_DAYS
+    ? banner(true, `同期が${days}日止まっています`, `最終更新は${label}。PCでベネフィット・ワンにログインした状態でClaudeアプリを開くと再開します。`)
+    : banner(false, 'ベネフィット・ワンと自動同期中', `${label}に更新`);
 }
 
 // --- 期間限定キャンペーン(data/campaigns.json) ---
@@ -391,15 +420,21 @@ function getCampaignsForStore(normalizedStoreName) {
 
 function renderCampaignItemHtml(campaign, { showCardName }) {
   const card = state.cards.find((c) => c.id === campaign.cardId);
-  const end = campaign.end.slice(5).replace('-', '/');
   const link = isSafeUrl(campaign.url)
-    ? ` <a href="${escapeHtml(campaign.url)}" target="_blank" rel="noopener noreferrer">詳細</a>`
+    ? `<a href="${escapeHtml(campaign.url)}" target="_blank" rel="noopener noreferrer">公式ページ${icon('external')}</a>`
     : '';
   return `
     <div class="campaign-item">
-      📣 ${showCardName && card ? `<strong>${escapeHtml(card.name)}</strong> ` : ''}${escapeHtml(campaign.title)}
-      <span class="campaign-end">〜${escapeHtml(end)}</span>${link}
-      ${campaign.conditions ? `<div class="item-note">${escapeHtml(campaign.conditions)}</div>` : ''}
+      <span class="campaign-icon">${icon('spark')}</span>
+      <div class="campaign-body">
+        <p class="campaign-title">${escapeHtml(campaign.title)}</p>
+        <p class="campaign-meta">
+          ${showCardName && card ? `<span>${escapeHtml(card.name)}</span>` : ''}
+          <span class="campaign-end">${escapeHtml(shortDate(campaign.end))}まで</span>
+          ${link}
+        </p>
+        ${campaign.conditions ? `<p class="campaign-cond">${escapeHtml(campaign.conditions)}</p>` : ''}
+      </div>
     </div>`;
 }
 
@@ -421,42 +456,63 @@ function findCouponForStore(normalizedStoreName) {
   );
 }
 
+// 自動同期分と手入力分は管理のされ方が違う(前者は同期のたびに丸ごと入れ替わる)ので、
+// 見出しで分けて並べる。1件ずつに「自動同期」と付けるより、グループの見出しで1回伝える方が静か。
 function renderCouponList() {
-  const list = document.getElementById('coupon-list');
-  if (!list) return;
-  list.innerHTML = '';
+  const container = document.getElementById('coupon-list');
+  if (!container) return;
+  container.innerHTML = '';
 
   const coupons = getActiveCoupons();
+  const summary = document.getElementById('coupons-summary');
+  if (summary) summary.textContent = coupons.length > 0 ? `${coupons.length}件のクーポン` : '';
+
   if (coupons.length === 0) {
-    list.innerHTML = '<li class="empty-state">登録済みのクーポンはまだありません</li>';
+    container.innerHTML = `
+      <div class="empty">
+        <p class="empty-title">クーポンはまだありません</p>
+        <p class="empty-text">登録したクーポンは、その店を検索した時と、トップの店チップに表示されます。</p>
+      </div>`;
     return;
   }
 
-  coupons.forEach((coupon) => {
-    const li = document.createElement('li');
-    li.className = 'result-item';
-    renderCouponListItem(li, coupon);
-    list.appendChild(li);
+  const groups = [
+    { label: 'ベネフィット・ワン', items: coupons.filter((c) => c.origin === 'sync') },
+    { label: '手入力', items: coupons.filter((c) => c.origin !== 'sync') },
+  ].filter((g) => g.items.length > 0);
+
+  groups.forEach((g) => {
+    const section = document.createElement('section');
+    section.innerHTML = `
+      <h2 class="section-label"><span>${escapeHtml(g.label)}</span><span class="count">${g.items.length}</span></h2>
+      <ul class="inset-list inset-panel"></ul>`;
+    const ul = section.querySelector('ul');
+    g.items.forEach((coupon) => {
+      const li = document.createElement('li');
+      renderCouponListItem(li, coupon);
+      ul.appendChild(li);
+    });
+    container.appendChild(section);
   });
 }
 
 // 自動同期分は次の同期で丸ごと入れ替わるため、編集・削除しても元に戻ってしまう。
-// 混乱を避けるため操作ボタンは出さず、「自動同期」の表示だけにする。
+// 混乱を避けるため自動同期分には操作ボタンを出さない。
 function renderCouponListItem(li, coupon) {
   const isSynced = coupon.origin === 'sync';
-  const expires = coupon.expiresAt ? `〜${coupon.expiresAt.slice(5).replace('-', '/')}` : '';
-  const meta = [coupon.cardName, coupon.source, expires].filter(Boolean).join(' ・ ');
+  const meta = [coupon.cardName, isSynced ? null : coupon.source].filter(Boolean).join(' · ');
+  li.className = 'coupon-row';
   li.innerHTML = `
-    <div>
-      <span class="item-name">${escapeHtml(coupon.storeName)}</span>
-      ${isSynced ? '<span class="sync-tag">自動同期</span>' : ''}
-      <div class="item-note">${escapeHtml(coupon.discount)}${meta ? ` ・ ${escapeHtml(meta)}` : ''}</div>
+    <div class="row-main">
+      <p class="row-title">${escapeHtml(coupon.storeName)}</p>
+      <p class="coupon-discount">${escapeHtml(coupon.discount)}${meta ? ` · ${escapeHtml(meta)}` : ''}</p>
     </div>
-    ${isSynced ? '' : `
-      <div class="coupon-item-actions">
-        <button type="button" class="coupon-edit-btn" aria-label="編集">✎</button>
-        <button type="button" class="coupon-delete-btn" aria-label="削除">×</button>
-      </div>`}
+    <div class="coupon-side">
+      ${coupon.expiresAt ? `<span class="coupon-exp">${escapeHtml(shortDate(coupon.expiresAt))}まで</span>` : ''}
+      ${isSynced ? '' : `
+        <button type="button" class="icon-btn coupon-edit-btn" aria-label="${escapeHtml(coupon.storeName)}を編集">${icon('edit')}</button>
+        <button type="button" class="icon-btn coupon-delete-btn" aria-label="${escapeHtml(coupon.storeName)}を削除">${icon('close')}</button>`}
+    </div>
   `;
   if (isSynced) return;
   li.querySelector('.coupon-delete-btn').addEventListener('click', () => deleteCoupon(coupon.id));
@@ -464,6 +520,7 @@ function renderCouponListItem(li, coupon) {
 }
 
 function renderCouponEditForm(li, coupon) {
+  li.className = 'coupon-row';
   li.innerHTML = `
     <div class="coupon-edit-form">
       <input type="text" class="coupon-edit-store" value="${escapeHtml(coupon.storeName)}" placeholder="店名" aria-label="店名">
@@ -471,8 +528,8 @@ function renderCouponEditForm(li, coupon) {
       <input type="text" class="coupon-edit-card" list="card-suggestions" value="${escapeHtml(coupon.cardName || '')}" placeholder="カード名(任意)" aria-label="カード名">
       <input type="text" class="coupon-edit-source" value="${escapeHtml(coupon.source || '')}" placeholder="入手元(任意)" aria-label="入手元">
       <div class="coupon-edit-actions">
-        <button type="button" class="btn-primary coupon-edit-save">保存</button>
-        <button type="button" class="btn-secondary coupon-edit-cancel">キャンセル</button>
+        <button type="button" class="btn btn-secondary coupon-edit-cancel">キャンセル</button>
+        <button type="button" class="btn btn-primary coupon-edit-save">保存</button>
       </div>
     </div>
   `;
@@ -613,8 +670,7 @@ function rateForCard(card, normalizedQuery) {
   return { rate: card.baseRate, note: card.baseNote || null, matched: 'base' };
 }
 
-function renderCategoryStores(normalizedCategory) {
-  const container = document.getElementById('category-stores');
+function renderCategoryStores(normalizedCategory, container = document.getElementById('category-stores')) {
   if (!container) return;
   const stores = state.categoryToStores.get(normalizedCategory);
   if (!stores || stores.length === 0) {
@@ -632,7 +688,7 @@ function renderCategoryStores(normalizedCategory) {
     .map((s) => `<button type="button" class="chip" data-query="${escapeHtml(s.name)}">${escapeHtml(s.name)}</button>`)
     .join('');
   container.innerHTML = `
-    <p class="hint category-stores-hint">この分類の店舗(タップで個別に検索)</p>
+    <p class="section-label">この分類の店 — タップで個別に確認</p>
     <div class="chip-row">${chips}</div>
   `;
   container.querySelectorAll('.chip').forEach((chip) => {
@@ -702,16 +758,17 @@ function renderStoreChips() {
     .map(
       (g) => `
         <div class="chip-group">
-          <p class="chip-group-label">${escapeHtml(g.label)}</p>
+          <p class="section-label">${escapeHtml(g.label)}</p>
           <div class="chip-row">
             ${g.items
               .map((it) => {
                 // 持っているカードの期間限定キャンペーンがある店も、クーポンと同様に目印を付けて
                 // 「検索しないと気付かない」状態を避ける。
                 const hasCampaign = getCampaignsForStore(normalizeText(it.name)).length > 0;
-                const marks = `${it.hasCoupon ? '🎫' : ''}${hasCampaign ? '📣' : ''}`;
+                const marks = `${it.hasCoupon ? icon('ticket') : ''}${hasCampaign ? icon('spark') : ''}`;
+                const label = [it.hasCoupon ? 'クーポンあり' : '', hasCampaign ? '期間限定あり' : ''].filter(Boolean).join('・');
                 const cls = `chip${it.hasCoupon ? ' chip-coupon' : ''}${hasCampaign ? ' chip-campaign' : ''}`;
-                return `<button type="button" class="${cls}" data-query="${escapeHtml(it.name)}">${marks ? `${marks} ` : ''}${escapeHtml(it.name)}</button>`;
+                return `<button type="button" class="${cls}" data-query="${escapeHtml(it.name)}"${label ? ` aria-label="${escapeHtml(it.name)}(${label})"` : ''}>${marks}${escapeHtml(it.name)}</button>`;
               })
               .join('')}
           </div>
@@ -733,13 +790,13 @@ function renderStoreChips() {
 // 1件の結果行(「他のカード」「基本還元率のみ」「ネットで買うなら」の一覧で使う簡易表示)
 function renderResultRowHtml({ card, rate, note }) {
   return `
-    <li class="result-item">
-      <div>
-        <span class="card-swatch" style="background:${card.color}"></span>
-        <span class="item-name">${escapeHtml(card.name)}</span>
-        ${note ? `<div class="item-note">${escapeHtml(note)}</div>` : ''}
+    <li class="row">
+      ${cardGlyph(card, 'sm')}
+      <div class="row-main">
+        <p class="row-title">${escapeHtml(card.name)}</p>
+        ${note ? `<p class="row-note">${escapeHtml(note)}</p>` : ''}
       </div>
-      <div class="rate-badge">${rate.toFixed(1)}%</div>
+      <span class="row-rate">${rate.toFixed(1)}%</span>
     </li>
   `;
 }
@@ -748,60 +805,79 @@ function renderResultRowHtml({ card, rate, note }) {
 // 還元率が最も高いカード(同率なら上位2枚まで)を大きく1枚として表示する。
 // 条件note・登録済みクーポンも「答えの一部」としてこの中に同居させる
 // (以前は別々のバナーに分かれていて視線が2回動いてしまっていた)。
+// 数字(何%か)を一番大きく見せ、カード名・条件の順に小さくしていく。
 function renderAnswerCardHtml({ card, rate, note, matched }, coupon) {
-  const noteHtml = note ? `<div class="answer-card-note">${escapeHtml(note)}</div>` : '';
-  const baseTagHtml = matched === 'base' ? '<div class="tag-row"><span class="base-tag">基本還元率</span></div>' : '';
+  const isBase = matched === 'base';
+  const [intPart, decPart] = rate.toFixed(1).split('.');
   let couponHtml = '';
   if (coupon) {
-    const meta = [coupon.source, coupon.cardName].filter(Boolean).join('・');
-    couponHtml = `<div class="answer-card-coupon">🎫 ${escapeHtml(coupon.discount)}${meta ? `(${escapeHtml(meta)})` : ''}</div>`;
+    const meta = [coupon.source, coupon.cardName].filter(Boolean).join(' · ');
+    couponHtml = `
+      <div class="answer-coupon">
+        ${icon('ticket')}
+        <p class="answer-coupon-text">${escapeHtml(coupon.discount)}${meta ? `<span class="answer-coupon-meta">${escapeHtml(meta)}</span>` : ''}</p>
+      </div>`;
   }
   return `
-    <div class="answer-card">
-      <div class="answer-card-main">
-        <span class="card-swatch" style="background:${card.color}"></span>
-        <span class="answer-card-name">${escapeHtml(card.name)}</span>
-        <span class="answer-card-rate">${rate.toFixed(1)}%</span>
+    <article class="answer-card${isBase ? ' is-base' : ''}">
+      <p class="answer-kicker">${isBase ? '店舗別の優待なし — 基本還元率でいちばん' : 'このカードで払う'}</p>
+      <p class="answer-rate" aria-label="還元率${rate.toFixed(1)}パーセント">
+        <span class="answer-rate-num">${intPart}.${decPart}</span><span class="answer-rate-unit">%</span>
+      </p>
+      <div class="answer-card-id">
+        ${cardGlyph(card)}
+        <p class="answer-card-name">${escapeHtml(card.name)}</p>
       </div>
-      ${baseTagHtml}
-      ${noteHtml}
+      ${note ? `<p class="answer-note">${escapeHtml(note)}</p>` : ''}
       ${couponHtml}
-    </div>
+    </article>
   `;
 }
 
-function renderAnswerBlock(query, shown, coupon, campaigns) {
+function renderAnswerBlock(query, shown, coupon, campaigns, category) {
   const wrap = document.createElement('div');
   wrap.className = 'answer-block';
   const campaignHtml = campaigns.length > 0
-    ? `<div class="campaign-list">${campaigns.map((c) => renderCampaignItemHtml(c, { showCardName: true })).join('')}</div>`
+    ? `<div class="promo-list">
+        <p class="section-label">期間限定</p>
+        ${campaigns.map((c) => renderCampaignItemHtml(c, { showCardName: true })).join('')}
+      </div>`
     : '';
   wrap.innerHTML = `
-    <p class="answer-store-name">${escapeHtml(query)}</p>
-    <div class="answer-cards">${shown.map((r) => renderAnswerCardHtml(r, coupon)).join('')}</div>
+    <header class="result-head">
+      ${category ? `<p class="eyebrow">${escapeHtml(category)}</p>` : ''}
+      <h1 class="result-title">${escapeHtml(query)}</h1>
+    </header>
+    ${shown.map((r) => renderAnswerCardHtml(r, coupon)).join('')}
     ${campaignHtml}
   `;
   return wrap;
 }
 
+function disclosureSummaryHtml(title, count, note) {
+  return `
+    <summary>
+      <span>${escapeHtml(title)}</span>
+      ${count != null ? `<span class="count">${count}</span>` : ''}
+      ${note ? `<span class="summary-note">${escapeHtml(note)}</span>` : ''}
+      ${icon('chevron', 'chevron')}
+    </summary>`;
+}
+
 // 答えとして表示しなかった残りのカード。matched === 'base'(基本還元率止まり)の
-// カードはさらに一段畳み、「答え」に次いで見る価値が低い情報ほど深く隠す。
+// カードは「基本還元率のみ」の見出しの下にまとめ、見る価値の高い順に並べる。
+// (以前は二重の折りたたみにしていたが、開く操作が2回になるため1段にした)
 function renderOtherCardsDetails(rest) {
   const normalResults = rest.filter((r) => r.matched !== 'base');
   const baseResults = rest.filter((r) => r.matched === 'base');
   const details = document.createElement('details');
-  details.className = 'other-cards';
-  const baseHtml = baseResults.length > 0
-    ? `
-      <details class="base-cards">
-        <summary>基本還元率のみ (${baseResults.length}枚)</summary>
-        <ul class="result-list">${baseResults.map((r) => renderResultRowHtml(r)).join('')}</ul>
-      </details>`
-    : '';
+  details.className = 'disclosure';
   details.innerHTML = `
-    <summary>他のカード (${rest.length}枚) ▸</summary>
-    <ul class="result-list">${normalResults.map((r) => renderResultRowHtml(r)).join('')}</ul>
-    ${baseHtml}
+    ${disclosureSummaryHtml('他のカード', rest.length)}
+    ${normalResults.length > 0 ? `<ul class="inset-list">${normalResults.map((r) => renderResultRowHtml(r)).join('')}</ul>` : ''}
+    ${baseResults.length > 0
+      ? `<p class="list-sublabel">基本還元率のみ</p><ul class="inset-list">${baseResults.map((r) => renderResultRowHtml(r)).join('')}</ul>`
+      : ''}
   `;
   return details;
 }
@@ -809,27 +885,26 @@ function renderOtherCardsDetails(rest) {
 // モール経由限定の還元率は、既定では隠して「ネットで買うなら」を開いた時だけ見せる。
 function renderMallDetails(mallResults) {
   const details = document.createElement('details');
-  details.className = 'mall-details';
+  details.className = 'disclosure';
   const rows = mallResults
-    .map(
-      ({ card, mallRate, mallNote }) => `
-        <li class="result-item">
-          <div>
-            <span class="card-swatch" style="background:${card.color}"></span>
-            <span class="item-name">${escapeHtml(card.name)}</span>
-            <div class="tag-row"><span class="mall-tag">モール経由限定</span></div>
-            ${mallNote ? `<div class="item-note">${escapeHtml(mallNote)}</div>` : ''}
-          </div>
-          <div class="rate-badge">${mallRate.toFixed(1)}%</div>
-        </li>`
-    )
+    .map(({ card, mallRate, mallNote }) => renderResultRowHtml({ card, rate: mallRate, note: mallNote }))
     .join('');
   details.innerHTML = `
-    <summary>ネットで買うなら ▸</summary>
-    <p class="hint mall-details-hint">先にポイントモール経由でアクセスした場合のみの還元率です</p>
-    <ul class="result-list">${rows}</ul>
+    ${disclosureSummaryHtml('ネットで買うなら', null, 'モール経由のみ')}
+    <p class="list-hint">先にポイントモールを経由してアクセスした場合だけの還元率です。</p>
+    <ul class="inset-list">${rows}</ul>
   `;
   return details;
+}
+
+// 持っているカードが1枚も無いと答えを出せないので、カード一覧へ案内する。
+function renderNoCardsHtml() {
+  return `
+    <div class="empty">
+      <p class="empty-title">まず、持っているカードを選びましょう</p>
+      <p class="empty-text">オンにしたカードの中から、その店でいちばんお得な1枚を出します。</p>
+      <button type="button" class="btn btn-primary" data-goto="cards">カードを選ぶ</button>
+    </div>`;
 }
 
 function renderResults(query) {
@@ -838,22 +913,28 @@ function renderResults(query) {
   list.innerHTML = '';
 
   const ownedCards = state.cards.filter((card) => state.ownedCardIds.has(card.id));
+  // 検索中は「どこで払う?」の見出しを隠し、店名を見出しにする
+  document.getElementById('tab-search').classList.toggle('has-query', !!query);
 
   if (!query) {
     // 何も入力していない時は、レジ前でよく使う実店舗をチップで出す
     // (検索とカテゴリ閲覧は結局同じ「店を探す」機能なので、タブを分けずに1つにまとめてある)。
     renderCategoryStores('');
-    renderStoreChips();
     if (ownedCards.length === 0) {
-      list.innerHTML = '<p class="empty-state">「カード一覧」で持っているカードを選んでください</p>';
+      // カードが無いと、どの店を選んでも答えが出せない。チップの壁の下に案内が
+      // 埋もれないよう、チップの代わりに案内だけを出す。
+      document.getElementById('store-chips').innerHTML = '';
+      list.innerHTML = renderNoCardsHtml();
+      return;
     }
+    renderStoreChips();
     return;
   }
 
   document.getElementById('store-chips').innerHTML = '';
 
   if (ownedCards.length === 0) {
-    list.innerHTML = '<p class="empty-state">「カード一覧」で持っているカードを選んでください</p>';
+    list.innerHTML = renderNoCardsHtml();
     renderCategoryStores('');
     return;
   }
@@ -862,9 +943,7 @@ function renderResults(query) {
   const storeEntry = state.storeIndex.get(normalizedQuery);
   const normalizedCategory = normalizeText(storeEntry ? storeEntry.category : query);
 
-  // 入力そのものが特定の店名に一致しなかった場合(=カテゴリ名として解釈された場合)のみ、
-  // そのカテゴリに属する店舗一覧をチップで表示する。特定の店を検索した時は不要。
-  renderCategoryStores(storeEntry ? '' : normalizedCategory);
+  renderCategoryStores('');
 
   const coupon = findCouponForStore(normalizedQuery);
 
@@ -885,7 +964,20 @@ function renderResults(query) {
   const shownIds = new Set(shown.map((r) => r.card.id));
   const rest = results.filter((r) => !shownIds.has(r.card.id));
 
-  list.appendChild(renderAnswerBlock(query, shown, coupon, getCampaignsForStore(normalizedQuery)));
+  const answerBlock = renderAnswerBlock(
+    query, shown, coupon, getCampaignsForStore(normalizedQuery), storeEntry ? storeEntry.category : null
+  );
+  list.appendChild(answerBlock);
+
+  // 入力そのものが特定の店名に一致しなかった場合(=カテゴリ名として解釈された場合)のみ、
+  // そのカテゴリに属する店舗一覧をチップで表示する。特定の店を検索した時は不要。
+  // 「コンビニ」と打った人は具体的な店を選びたいので、見出しのすぐ下(答えより上)に出す。
+  if (!storeEntry) {
+    const chipsWrap = document.createElement('div');
+    chipsWrap.className = 'category-chips';
+    renderCategoryStores(normalizedCategory, chipsWrap);
+    if (chipsWrap.innerHTML) answerBlock.querySelector('.result-head').after(chipsWrap);
+  }
 
   if (rest.length > 0) {
     list.appendChild(renderOtherCardsDetails(rest));
@@ -905,31 +997,34 @@ function cardTopStores(card) {
 }
 
 function renderCardTopStoresHtml(card) {
+  // 一覧では1行に省略している還元率の根拠(baseNote)は、ここで全文を出す。
+  const noteHtml = card.baseNote ? `<p class="card-detail-note">${escapeHtml(card.baseNote)}</p>` : '';
   // 店舗を限定しない全店対象のキャンペーン等は検索結果に出す場所が無いため、カードの詳細に出す。
   const campaigns = state.campaigns.filter((c) => c.cardId === card.id);
   const campaignHtml = campaigns.length > 0
-    ? `<div class="campaign-list"><p class="card-top-stores-title">開催中のキャンペーン</p>${campaigns.map((c) => renderCampaignItemHtml(c, { showCardName: false })).join('')}</div>`
+    ? `<div class="promo-list"><p class="section-label">期間限定</p>${campaigns.map((c) => renderCampaignItemHtml(c, { showCardName: false })).join('')}</div>`
     : '';
   const entries = cardTopStores(card);
   if (entries.length === 0) {
-    return `<div class="card-top-stores">${campaignHtml}<p class="empty-state">店舗別の優待データはまだありません</p></div>`;
+    return `<div class="card-detail">${noteHtml}${campaignHtml}<p class="empty-inline">店舗別の優待データはまだありません</p></div>`;
   }
   const hasMall = entries.some((e) => e.channel === 'mall');
   const rows = entries
     .map(
       ({ name, rate, channel }) => `
-        <li class="card-top-store-item">
-          <span class="item-name">${escapeHtml(name)}${channel === 'mall' ? '<span class="mall-tag">モール</span>' : ''}</span>
-          <span class="rate-badge">${rate.toFixed(1)}%</span>
+        <li>
+          <span class="row-title">${escapeHtml(name)}${channel === 'mall' ? '<span class="tag tag-mall">モール</span>' : ''}</span>
+          <span class="row-rate">${rate.toFixed(1)}%</span>
         </li>`
     )
     .join('');
   return `
-    <div class="card-top-stores">
+    <div class="card-detail">
+      ${noteHtml}
       ${campaignHtml}
-      <p class="card-top-stores-title">還元率が高い店(上位${entries.length}件)</p>
-      ${hasMall ? '<p class="card-top-stores-note">※「モール」は先にポイントモール経由でアクセスしないと対象外です</p>' : ''}
-      <ul class="card-top-stores-list">${rows}</ul>
+      <p class="section-label"><span>還元率が高い店</span><span class="count">上位${entries.length}</span></p>
+      <ul class="mini-list">${rows}</ul>
+      ${hasMall ? '<p class="card-detail-hint">「モール」は、先にポイントモールを経由した時だけの還元率です。</p>' : ''}
     </div>
   `;
 }
@@ -958,36 +1053,56 @@ function renderCardList() {
   const cardsById = new Map(state.cards.map((c) => [c.id, c]));
   const orderedCards = state.cardOrder.map((id) => cardsById.get(id)).filter(Boolean);
 
-  let lastType = null;
-  orderedCards.forEach((card) => {
-    if (card.type !== lastType) {
-      lastType = card.type;
-      const header = document.createElement('li');
-      header.className = 'card-list-section-header';
-      header.textContent = CARD_TYPE_LABELS[card.type] || card.type;
-      list.appendChild(header);
-    }
+  const summary = document.getElementById('cards-summary');
+  if (summary) {
+    const ownedCount = state.cards.filter((c) => state.ownedCardIds.has(c.id)).length;
+    summary.textContent = ownedCount > 0
+      ? `${ownedCount}枚を使用中。名前をタップすると、得する店が見られます。`
+      : '持っているカードをオンにしてください。';
+  }
 
-    const owned = state.ownedCardIds.has(card.id);
-    const expanded = state.expandedCardId === card.id;
-    const li = document.createElement('li');
-    li.className = 'card-item-wrap';
-    li.innerHTML = `
-      <div class="card-item${owned ? '' : ' not-owned'}">
-        <button type="button" class="card-item-info" data-card-id="${card.id}" aria-expanded="${expanded}">
-          <span class="card-swatch" style="background:${card.color}"></span>
-          <span class="item-name">${escapeHtml(card.name)}</span>
-          <div class="item-note">基本還元率 ${card.baseRate.toFixed(1)}%</div>
-          ${card.baseNote ? `<div class="item-note card-base-note">${escapeHtml(card.baseNote)}</div>` : ''}
-        </button>
-        <label class="owned-switch">
-          <input type="checkbox" data-card-id="${card.id}" ${owned ? 'checked' : ''}>
-          <span class="owned-switch-track"><span class="owned-switch-thumb"></span></span>
-        </label>
-      </div>
-      ${expanded ? renderCardTopStoresHtml(card) : ''}
-    `;
-    list.appendChild(li);
+  // 種類(クレジットカード/バーコード決済)ごとに、1枚の面へ細線区切りで並べる
+  const groups = new Map();
+  orderedCards.forEach((card) => {
+    if (!groups.has(card.type)) groups.set(card.type, []);
+    groups.get(card.type).push(card);
+  });
+
+  groups.forEach((cards, type) => {
+    const ownedInGroup = cards.filter((c) => state.ownedCardIds.has(c.id)).length;
+    const groupLi = document.createElement('li');
+    groupLi.innerHTML = `
+      <h2 class="section-label"><span>${escapeHtml(CARD_TYPE_LABELS[type] || type)}</span><span class="count">${ownedInGroup} / ${cards.length}</span></h2>
+      <ul class="inset-list inset-panel"></ul>`;
+    const ul = groupLi.querySelector('ul');
+
+    cards.forEach((card) => {
+      const owned = state.ownedCardIds.has(card.id);
+      const expanded = state.expandedCardId === card.id;
+      const li = document.createElement('li');
+      // 根拠の長文(baseNote)は1行に収まらず途中で切れて読めないので、一覧では「条件あり」とだけ出し、
+      // 全文はタップして開いた詳細で読めるようにする。
+      const note = `基本 ${card.baseRate.toFixed(1)}%${card.baseNote ? ' · 条件あり' : ''}`;
+      li.className = expanded ? 'is-expanded' : '';
+      li.innerHTML = `
+        <div class="card-row${owned ? '' : ' is-off'}">
+          <button type="button" class="card-row-info" data-card-id="${card.id}" aria-expanded="${expanded}">
+            ${cardGlyph(card)}
+            <span class="row-main">
+              <span class="row-title">${escapeHtml(card.name)}</span>
+              <span class="row-note">${escapeHtml(note)}</span>
+            </span>
+          </button>
+          <label class="switch" aria-label="${escapeHtml(card.name)}を持っている">
+            <input type="checkbox" data-card-id="${card.id}" ${owned ? 'checked' : ''}>
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
+        ${expanded ? renderCardTopStoresHtml(card) : ''}
+      `;
+      ul.appendChild(li);
+    });
+    list.appendChild(groupLi);
   });
 
   list.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {
@@ -996,7 +1111,7 @@ function renderCardList() {
     });
   });
 
-  list.querySelectorAll('.card-item-info').forEach((btn) => {
+  list.querySelectorAll('.card-row-info').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       const cardId = e.currentTarget.dataset.cardId;
       state.expandedCardId = state.expandedCardId === cardId ? null : cardId;
@@ -1032,10 +1147,13 @@ function initTabs() {
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       switchTab(btn.dataset.tab);
+      window.scrollTo(0, 0);
       if (btn.dataset.tab === 'cards') {
         computeCardOrder();
         renderCardList();
       }
+      // クーポンタブで追加・削除した内容を、店チップの目印や検索結果にすぐ反映する
+      if (btn.dataset.tab === 'search') renderResults(state.lastQuery);
     });
   });
 }
@@ -1059,9 +1177,10 @@ function initSearch() {
 function showLoadError() {
   const main = document.querySelector('main');
   main.innerHTML = `
-    <div class="empty-state">
-      <p>データの読み込みに失敗しました。通信環境を確認してもう一度お試しください。</p>
-      <button id="retry-btn" type="button" class="retry-btn">再読み込み</button>
+    <div class="empty load-error">
+      <p class="empty-title">データを読み込めませんでした</p>
+      <p class="empty-text">通信環境を確認して、もう一度お試しください。</p>
+      <button id="retry-btn" type="button" class="btn btn-primary">再読み込み</button>
     </div>
   `;
   document.getElementById('retry-btn').addEventListener('click', () => location.reload());
@@ -1105,6 +1224,21 @@ async function main() {
   // その場合も鍵を受け取ってすぐ同期する。
   window.addEventListener('hashchange', () => {
     if (captureSyncKeyFromUrl()) syncCouponsFromServer();
+  });
+
+  document.addEventListener('click', (e) => {
+    // 空の状態の「カードを選ぶ」ボタン
+    const goto = e.target.closest('[data-goto="cards"]');
+    if (goto) {
+      switchTab('cards');
+      computeCardOrder();
+      renderCardList();
+      window.scrollTo(0, 0);
+      return;
+    }
+    // キャンペーンの条件は2行で省略しているので、タップで全文を開閉する(リンクは除く)
+    const campaign = e.target.closest('.campaign-item');
+    if (campaign && !e.target.closest('a')) campaign.classList.toggle('is-open');
   });
 
   if ('serviceWorker' in navigator) {

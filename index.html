@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>カード還元率チェッカー</title>
-<meta name="theme-color" content="#2b6cb0" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#12181f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0f12" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -13,73 +13,102 @@
 </head>
 <body>
 <main class="is-loading">
-  <div id="loading-state" class="loading-state">
+  <div id="loading-state" class="loading-state" role="status">
     <div class="spinner" aria-hidden="true"></div>
-    <p>読み込み中...</p>
+    <p>読み込み中</p>
   </div>
 
-  <section id="tab-search" class="tab-panel active">
-    <div class="search-box">
-      <input
-        id="search-input"
-        type="search"
-        enterkeyhint="search"
-        list="store-suggestions"
-        placeholder="店名やカテゴリで検索(例: セブンイレブン)"
-        autocomplete="off"
-      >
+  <section id="tab-search" class="tab-panel active" aria-label="検索">
+    <header class="page-head search-head">
+      <p class="eyebrow">カード還元率チェッカー</p>
+      <h1 class="page-title">どこで払う?</h1>
+    </header>
+    <div class="search-bar">
+      <label class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4.2-4.2"></path></svg>
+        <input
+          id="search-input"
+          type="search"
+          enterkeyhint="search"
+          list="store-suggestions"
+          placeholder="店名・カテゴリで検索"
+          autocomplete="off"
+          aria-label="店名・カテゴリで検索"
+        >
+      </label>
       <datalist id="store-suggestions"></datalist>
     </div>
     <div id="store-chips" class="store-chip-groups"></div>
     <div id="category-stores"></div>
-    <div id="result-list" class="result-list"></div>
+    <div id="result-list" class="results"></div>
   </section>
 
-  <section id="tab-cards" class="tab-panel">
-    <ul id="card-list" class="card-list"></ul>
+  <section id="tab-cards" class="tab-panel" aria-label="カード一覧">
+    <header class="page-head">
+      <h1 class="page-title">カード</h1>
+      <p id="cards-summary" class="page-sub"></p>
+    </header>
+    <ul id="card-list" class="card-groups"></ul>
   </section>
 
-  <section id="tab-coupons" class="tab-panel">
+  <section id="tab-coupons" class="tab-panel" aria-label="クーポン">
+    <header class="page-head">
+      <h1 class="page-title">クーポン</h1>
+      <p id="coupons-summary" class="page-sub"></p>
+    </header>
     <div id="coupon-sync-status"></div>
-    <p class="hint">登録したクーポンは、その店を検索した時やトップ画面のチップ(🎫)に表示されます。ベネフィット・ワンの分はPCから自動で同期されます。</p>
-    <div class="coupon-import-box">
-      <p class="hint">ベネフィット・ワン等からコピーしたテキストを、1行1件で貼り付けてください(区切りは「|」「,」タブ・全角スペースのいずれでも可)。</p>
-      <textarea id="coupon-import-textarea" rows="5" placeholder="鎌倉パスタ | 10%OFF | ベネフィット・ワン&#10;ワンカルビ | 店内飲食の会計10%OFF&#10;SAP日野ボウル | 一般ゲーム料金を会員料金 | ベネフィット・ワン"></textarea>
-      <div class="coupon-import-mode" role="radiogroup" aria-label="取り込み方法">
-        <label><input type="radio" name="coupon-import-mode" value="append" checked> 追加する</label>
-        <label><input type="radio" name="coupon-import-mode" value="replace"> 既存を全部置き換える</label>
-      </div>
-      <button type="button" id="coupon-import-btn" class="btn-primary">取り込む</button>
-      <p id="coupon-import-status" class="coupon-form-status"></p>
-    </div>
+    <div id="coupon-list" class="coupon-groups"></div>
 
-    <details class="coupon-manual-entry">
-      <summary>1件だけ手入力する</summary>
-      <form id="coupon-add-form" class="coupon-add-box">
-        <input id="coupon-store-input" type="text" list="store-suggestions" placeholder="店名(例: 鎌倉パスタ)" autocomplete="off" required>
-        <input id="coupon-discount-input" type="text" placeholder="内容(例: 10%引き、〇〇カードで5%還元)" autocomplete="off" required>
-        <input id="coupon-card-input" type="text" list="card-suggestions" placeholder="カード名(任意)" autocomplete="off">
-        <datalist id="card-suggestions"></datalist>
-        <input id="coupon-source-input" type="text" placeholder="入手元(任意、例: ベネフィット・ワン)" autocomplete="off">
-        <button type="submit" class="btn-primary">追加</button>
-      </form>
-    </details>
-    <ul id="coupon-list" class="result-list"></ul>
+    <section class="add-section" aria-labelledby="add-section-label">
+      <h2 id="add-section-label" class="section-label">追加する</h2>
+      <div class="inset-panel">
+        <details class="disclosure">
+          <summary>
+            <span>テキストを貼り付けて追加</span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </summary>
+          <div class="disclosure-body coupon-import-box">
+            <p class="field-hint">1行に1件。「店名 | 内容 | 入手元」の順で、区切りは「|」「,」タブ・全角スペースのどれでも大丈夫です。</p>
+            <textarea id="coupon-import-textarea" rows="4" placeholder="鎌倉パスタ | 10%OFF | ベネフィット・ワン&#10;ワンカルビ | 店内飲食10%OFF"></textarea>
+            <div class="segmented" role="radiogroup" aria-label="取り込み方法">
+              <label><input type="radio" name="coupon-import-mode" value="append" checked><span>追加する</span></label>
+              <label><input type="radio" name="coupon-import-mode" value="replace"><span>手入力分を置き換える</span></label>
+            </div>
+            <button type="button" id="coupon-import-btn" class="btn btn-primary">取り込む</button>
+            <p id="coupon-import-status" class="coupon-form-status" role="status"></p>
+          </div>
+        </details>
+        <details class="disclosure">
+          <summary>
+            <span>1件だけ手入力する</span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </summary>
+          <form id="coupon-add-form" class="disclosure-body coupon-add-box">
+            <input id="coupon-store-input" type="text" list="store-suggestions" placeholder="店名(例: 鎌倉パスタ)" autocomplete="off" required aria-label="店名">
+            <input id="coupon-discount-input" type="text" placeholder="内容(例: 10%引き)" autocomplete="off" required aria-label="内容">
+            <input id="coupon-card-input" type="text" list="card-suggestions" placeholder="カード名(任意)" autocomplete="off" aria-label="カード名">
+            <datalist id="card-suggestions"></datalist>
+            <input id="coupon-source-input" type="text" placeholder="入手元(任意、例: ベネフィット・ワン)" autocomplete="off" aria-label="入手元">
+            <button type="submit" class="btn btn-primary">追加</button>
+          </form>
+        </details>
+      </div>
+    </section>
   </section>
 </main>
 
-<nav class="tabs" role="tablist">
+<nav class="tabs" role="tablist" aria-label="メニュー">
   <button class="tab-btn active" data-tab="search" role="tab" aria-selected="true">
-    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-    <span>検索</span>
+    <span class="tab-pill"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4.2-4.2"></path></svg></span>
+    <span class="tab-label">検索</span>
   </button>
   <button class="tab-btn" data-tab="cards" role="tab" aria-selected="false">
-    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
-    <span>カード一覧</span>
+    <span class="tab-pill"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><path d="M2.5 10h19"></path></svg></span>
+    <span class="tab-label">カード</span>
   </button>
   <button class="tab-btn" data-tab="coupons" role="tab" aria-selected="false">
-    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41 12 22l-9-9V4a1 1 0 0 1 1-1h9l7.59 7.59a2 2 0 0 1 0 2.82z"></path><circle cx="7.5" cy="7.5" r="1.5"></circle></svg>
-    <span>クーポン</span>
+    <span class="tab-pill"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5V9a3 3 0 0 0 0 6v2.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V15a3 3 0 0 0 0-6Z"></path><path d="M15 8v8" stroke-dasharray="0.1 3.2"></path></svg></span>
+    <span class="tab-label">クーポン</span>
   </button>
 </nav>
 
